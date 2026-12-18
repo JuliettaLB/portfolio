@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<title>La roue des cadeaux</title>
+<meta name="claude:search" content="Une roue de la fortune à faire tourner une seule fois pour gagner l'un de trois cadeaux : un bon repas au Hellcity, une paire de Shocks ou un pantalon chino bleu gris. Le résultat reste affiché après le tour. Style Noël chic : vert sapin, bordeaux et or.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:ital,wght@0,600;1,500&family=Cormorant+Garamond:wght@600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f6efe0; --ink:#12382b; --card:#fffaf0; --accent:#7a1428; --accent-ink:#f6efe0; --gold:#b8892f; --muted:#5d6b62;
+  box-sizing:border-box;
+  padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){ --bg:#0d2a20; --ink:#f6efe0; --card:#14392c; --accent:#9b1b34; --gold:#d6b25e; --muted:#b5c4ba; }
+}
+:root[data-theme="dark"]{ --bg:#0d2a20; --ink:#f6efe0; --card:#14392c; --accent:#9b1b34; --gold:#d6b25e; --muted:#b5c4ba; }
+*{box-sizing:border-box}
+html{height:100%;scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font-family:'Cormorant Garamond',Georgia,serif;
+  display:flex;flex-direction:column;align-items:center;padding:28px 16px 36px;text-align:center}
+h1{font-family:'Playfair Display',Georgia,serif;font-style:italic;font-weight:500;font-size:clamp(2rem,8vw,3rem);
+  margin:8px 0 6px;line-height:1.1;letter-spacing:.01em}
+p.sub{margin:0 0 30px;color:var(--muted);font-weight:600;font-size:1.2rem}
+.stage{position:relative;width:min(88vw,420px);aspect-ratio:1}
+canvas{width:100%;height:100%;display:block;border-radius:50%;
+  transition:transform 5.5s cubic-bezier(.12,.7,.1,1);box-shadow:0 10px 30px rgba(0,0,0,.28)}
+.pointer{position:absolute;top:-16px;left:50%;transform:translateX(-50%);width:0;height:0;
+  border-left:16px solid transparent;border-right:16px solid transparent;border-top:34px solid var(--gold);z-index:2;
+  filter:drop-shadow(0 2px 2px rgba(0,0,0,.35))}
+.hub{position:absolute;inset:50%;width:60px;height:60px;margin:-30px;border-radius:50%;background:var(--accent);
+  border:4px solid var(--gold);z-index:2;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+button{font-family:'Playfair Display',Georgia,serif;font-size:1.15rem;font-weight:600;background:var(--accent);color:var(--accent-ink);
+  border:2px solid var(--gold);border-radius:999px;padding:14px 42px;margin-top:32px;cursor:pointer;letter-spacing:.03em}
+button:hover:not(:disabled){filter:brightness(1.12)}
+button:active:not(:disabled){transform:translateY(2px)}
+button:disabled{opacity:.55;cursor:not-allowed}
+button:focus-visible{outline:3px solid var(--gold);outline-offset:3px}
+.result{margin-top:28px;background:var(--card);border:2px solid var(--gold);border-radius:6px;padding:20px 24px;
+  max-width:420px;width:100%;display:none}
+.result.show{display:block}
+.result small{color:var(--muted);font-size:1.1rem;font-weight:600}
+.result b{font-family:'Playfair Display',Georgia,serif;font-weight:600;font-size:1.6rem;display:block;margin-top:6px;line-height:1.25}
+.reset{background:none;border:0;color:var(--muted);font-family:'Cormorant Garamond',Georgia,serif;font-size:1rem;
+  font-weight:600;padding:6px;margin-top:28px;text-decoration:underline;letter-spacing:0}
+.confirm{display:none;font-size:1.05rem;margin-top:8px}
+.confirm.show{display:block}
+.confirm button{font-size:.95rem;padding:8px 20px;margin:8px 4px 0}
+@media (prefers-reduced-motion: reduce){ canvas{transition-duration:.01s} }
+</style>
+</head>
+<body>
+<h1>La roue des cadeaux</h1>
+<p class="sub">Un seul tour. Ce que la roue décide, tu le gardes.</p>
+
+<div class="stage">
+  <div class="pointer"></div>
+  <canvas id="wheel" width="840" height="840" aria-label="Roue avec trois cadeaux"></canvas>
+  <div class="hub"></div>
+</div>
+
+<button id="spin" type="button">Lancer la roue</button>
+
+<div class="result" id="result" aria-live="polite">
+  <small>Cadeau gagné</small>
+  <b id="prize"></b>
+</div>
+
+<button class="reset" id="resetBtn" type="button">Réinitialiser la roue</button>
+<div class="confirm" id="confirm">
+  Effacer le résultat et permettre un nouveau tour ?
+  <div><button id="yes" type="button">Oui, effacer</button><button id="no" type="button" style="background:var(--muted);border-color:var(--muted)">Annuler</button></div>
+</div>
+
+<script>
+(function(){
+  var PRIZES = [
+    {label:"Repas au Hellcity", sub:"Bon cadeau", color:"#7a1428", text:"#f6efe0"},
+    {label:"Une paire de Shocks", sub:"", color:"#12382b", text:"#f6efe0"},
+    {label:"Pantalon chino bleu gris", sub:"", color:"#e9dcc0", text:"#12382b"}
+  ];
+  var GOLD = "#d6b25e";
+  var KEY = "roue-cadeaux-resultat";
+  var N = PRIZES.length, SEG = 360 / N;
+  var canvas = document.getElementById("wheel"), ctx = canvas.getContext("2d");
+  var spinBtn = document.getElementById("spin");
+  var resultEl = document.getElementById("result"), prizeEl = document.getElementById("prize");
+
+  var FONT = "600 46px 'Playfair Display', Georgia, serif";
+
+  function wrap(t, maxW){
+    ctx.font = FONT;
+    var w = t.split(" "), out = [], cur = "";
+    w.forEach(function(x){
+      var test = cur ? cur + " " + x : x;
+      if(cur && ctx.measureText(test).width > maxW){ out.push(cur); cur = x; } else cur = test;
+    });
+    if(cur) out.push(cur);
+    return out;
+  }
+
+  function draw(){
+    var s = canvas.width, c = s/2, r = c - 22;
+    ctx.clearRect(0,0,s,s);
+    // anneau doré
+    ctx.beginPath(); ctx.arc(c,c,c-4,0,Math.PI*2); ctx.fillStyle = GOLD; ctx.fill();
+    for(var i=0;i<N;i++){
+      var a0 = (i*SEG - 90) * Math.PI/180, a1 = ((i+1)*SEG - 90) * Math.PI/180;
+      ctx.beginPath(); ctx.moveTo(c,c); ctx.arc(c,c,r,a0,a1); ctx.closePath();
+      ctx.fillStyle = PRIZES[i].color; ctx.fill();
+      ctx.lineWidth = 5; ctx.strokeStyle = GOLD; ctx.stroke();
+      ctx.save();
+      ctx.translate(c,c); ctx.rotate((a0+a1)/2);
+      ctx.textAlign = "center"; ctx.fillStyle = PRIZES[i].text;
+      var lines = wrap(PRIZES[i].label, 250);
+      ctx.font = FONT;
+      var lh = 56, y0 = -(lines.length-1)*lh/2;
+      for(var k=0;k<lines.length;k++) ctx.fillText(lines[k], c*0.56 + 30, y0 + k*lh + 16);
+      ctx.restore();
+    }
+    // petites perles dorées sur l'anneau
+    for(var d=0; d<36; d++){
+      var a = d*Math.PI/18;
+      ctx.beginPath(); ctx.arc(c + Math.cos(a)*(c-13), c + Math.sin(a)*(c-13), 4.5, 0, Math.PI*2);
+      ctx.fillStyle = "#fff6dc"; ctx.fill();
+    }
+  }
+
+  function save(i){ try{ localStorage.setItem(KEY, String(i)); }catch(e){} }
+  function load(){ try{ var v = localStorage.getItem(KEY); return v===null ? null : parseInt(v,10); }catch(e){ return null; } }
+  function clear(){ try{ localStorage.removeItem(KEY); }catch(e){} }
+
+  function showResult(i){
+    prizeEl.textContent = PRIZES[i].sub ? PRIZES[i].sub + " : " + PRIZES[i].label : PRIZES[i].label;
+    resultEl.classList.add("show");
+  }
+  function lock(i){
+    spinBtn.disabled = true; spinBtn.textContent = "Déjà joué";
+    canvas.style.transition = "none";
+    canvas.style.transform = "rotate(" + (360 - (i*SEG + SEG/2)) + "deg)";
+    showResult(i);
+  }
+
+  var spinning = false;
+  spinBtn.addEventListener("click", function(){
+    if(spinning || load() !== null) return;
+    spinning = true; spinBtn.disabled = true;
+    var win = Math.floor(Math.random()*N);
+    var offset = SEG*0.15 + Math.random()*SEG*0.7;
+    var target = 360*6 + (360 - (win*SEG + offset));
+    save(win);
+    canvas.style.transition = "";
+    void canvas.offsetWidth;
+    canvas.style.transform = "rotate(" + target + "deg)";
+    var done = false;
+    function end(){
+      if(done) return; done = true;
+      spinning = false; spinBtn.textContent = "Déjà joué"; showResult(win);
+    }
+    canvas.addEventListener("transitionend", end, {once:true});
+    setTimeout(end, 6000);
+  });
+
+  var confirmEl = document.getElementById("confirm");
+  document.getElementById("resetBtn").addEventListener("click", function(){ confirmEl.classList.add("show"); });
+  document.getElementById("no").addEventListener("click", function(){ confirmEl.classList.remove("show"); });
+  document.getElementById("yes").addEventListener("click", function(){
+    clear();
+    canvas.style.transition = "none"; canvas.style.transform = "rotate(0deg)";
+    resultEl.classList.remove("show");
+    spinBtn.disabled = false; spinBtn.textContent = "Lancer la roue";
+    confirmEl.classList.remove("show");
+  });
+
+  draw();
+  var prev = load();
+  if(prev !== null && prev >= 0 && prev < N) lock(prev);
+  if(document.fonts && document.fonts.load){
+    document.fonts.load(FONT).then(draw).catch(function(){});
+  }
+})();
+</script>
+</body>
+</html>
